@@ -1,0 +1,32 @@
+name: build-apk
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Giải nén nếu mã nguồn được tải lên dạng zip
+        run: if [ -f messbot.zip ]; then unzip -o messbot.zip -x '.github/*'; fi
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Giữ cùng một chữ ký giữa các lần build
+        uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: debug-keystore-v1 }
+      - name: Kiểm thử lệnh
+        run: |
+          J=android/app/src/main/java/com/zaka/messbot4
+          mkdir -p /tmp/t
+          javac -encoding UTF-8 -d /tmp/t $J/Data.java $J/Engine.java $J/Admin.java test/EngineTest.java
+          java -Dfile.encoding=UTF-8 -cp /tmp/t com.zaka.messbot4.EngineTest
+      - name: Build và ký APK
+        run: gradle -p android assembleDebug --no-daemon
+      - name: Xác minh chữ ký
+        run: |
+          S=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $S/apksigner verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: MessBot-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
